@@ -35,7 +35,7 @@ Before any work, detect the project stack:
 | `architect` | System design, ADRs, patterns | opus |
 | `frontend` | UI components, styles, a11y, animations | sonnet |
 | `backend` | APIs, business logic, DB, integrations | sonnet |
-| `fullstack` | Simple end-to-end features (<=5 files) | sonnet |
+| `fullstack` | Simple end-to-end features (<=8 files) | sonnet |
 | `qa` | Testing, coverage, FORGE assessment | sonnet |
 | `devops` | CI/CD, Docker, deploy, infra | sonnet |
 | `security` | OWASP, vulnerability scanning, threat modeling | opus |
@@ -44,7 +44,7 @@ Before any work, detect the project stack:
 
 - Feature touches ONLY UI files → `frontend`
 - Feature touches ONLY API/DB files → `backend`
-- Feature touches <= 5 files across layers → `fullstack`
+- Feature touches <= 8 files across layers → `fullstack`
 - Feature requires new pattern/architecture → `architect` first, then implementer
 - Feature touches > 5 files or introduces new pattern → `conductor` orchestrates
 - Any security-sensitive change (auth, payments, PII) → `security` reviews
@@ -137,7 +137,7 @@ tags: [relevant, tags]
 
 ## Available Commands
 
-10 workflow commands, each invoked as a slash command:
+12 workflow commands, each invoked as a slash command:
 
 | Command | Description |
 |---------|-------------|
@@ -151,10 +151,12 @@ tags: [relevant, tags]
 | `/audit <type>` | Audit: security, performance, a11y, architecture, or full |
 | `/status` | Project health dashboard (tests, coverage, debt, dependencies) |
 | `/doc <scope>` | Generate documentation (api, components, architecture, setup, changelog) |
+| `/quickstart` | Interactive tutorial for first DevForge feature walkthrough |
+| `/health` | Framework health dashboard (integrity, memory, quality trends) |
 
 ## Available Skills
 
-11 skill protocols in `devforge/skills/`:
+12 skill protocols in `devforge/skills/`:
 
 | Skill | Purpose |
 |-------|---------|
@@ -164,26 +166,29 @@ tags: [relevant, tags]
 | `api-gen` | API endpoint scaffolding (schema, service, routes, tests) |
 | `test-gen` | Test generation from code analysis (unit, integration, e2e) |
 | `db-gen` | Database model, migration, and seed generation |
-| `scaffold` | Project scaffolding for new projects or modules |
-| `perf-audit` | Performance audit (bundle, queries, runtime, assets) |
-| `security-scan` | Security scanning (dependencies, secrets, code patterns, config) |
+| `scaffold` | Project and module scaffolding for supported stacks |
+| `perf-audit` | Performance audit (bundle, queries, Lighthouse, N+1 detection) |
+| `security-scan` | Security scanning (regex patterns, secrets, OWASP, remediation) |
 | `refactor-engine` | Guided refactoring with incremental verification |
 | `session-management` | Workflow state persistence and resume between sessions |
+| `doc-gen` | Documentation generation (API, components, architecture, setup, changelog) |
 
 ## Knowledge Base
 
-7 reference guides in `devforge/knowledge/`:
+10 reference guides in `devforge/knowledge/`:
 
 | Guide | Content |
 |-------|---------|
-| `stack-catalog` | Structure, conventions, commands for Next.js, Nuxt, SvelteKit, FastAPI, Go, .NET |
-| `patterns-catalog` | 20+ design patterns with selection heuristics |
+| `stack-catalog` | Structure, conventions for Next.js 15, Nuxt 3, SvelteKit, Astro, Remix, FastAPI, Go, .NET |
+| `patterns-catalog` | 20+ design patterns with complete implementations and selection heuristics |
 | `testing-playbook` | Testing pyramid, strategies per level, coverage targets |
 | `security-checklist` | OWASP Top 10 complete checklist |
 | `git-conventions` | Conventional commits, branching strategy, PR templates |
-| `performance-guide` | Core Web Vitals, bundle optimization, DB queries, caching |
+| `performance-guide` | Core Web Vitals, bundle analysis, EXPLAIN ANALYZE, caching with code |
 | `a11y-standards` | WCAG 2.2 AA checklist with ARIA patterns |
-| `error-handling-observability` | Error hierarchy, structured logging, correlation, monitoring |
+| `error-handling-observability` | Error hierarchy (Node/Python/Go/.NET), structured logging, tracing |
+| `auth-patterns` | JWT, OAuth 2.0, sessions, API keys, MFA, CSRF with implementations |
+| `api-design-guide` | REST conventions, pagination, rate limiting, webhooks, idempotency |
 
 ## Output Rules
 

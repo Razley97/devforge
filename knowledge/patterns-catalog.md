@@ -137,10 +137,191 @@ function useLocalStorage<T>(key: string, defaultValue: T) { ... }
 **How**: After N failures, stop trying for a cooldown period
 **Use in**: External API calls, microservice communication
 
+```typescript
+class CircuitBreaker {
+  private failures = 0
+  private lastFailure = 0
+  private state: 'closed' | 'open' | 'half-open' = 'closed'
+
+  constructor(
+    private threshold: number = 5,
+    private cooldownMs: number = 30_000,
+  ) {}
+
+  async call<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.state === 'open') {
+      if (Date.now() - this.lastFailure > this.cooldownMs) {
+        this.state = 'half-open' // Allow one test request
+      } else {
+        throw new Error('Circuit breaker is OPEN — service unavailable')
+      }
+    }
+
+    try {
+      const result = await fn()
+      this.onSuccess()
+      return result
+    } catch (error) {
+      this.onFailure()
+      throw error
+    }
+  }
+
+  private onSuccess() {
+    this.failures = 0
+    this.state = 'closed'
+  }
+
+  private onFailure() {
+    this.failures++
+    this.lastFailure = Date.now()
+    if (this.failures >= this.threshold) {
+      this.state = 'open'
+    }
+  }
+}
+
+// Usage
+const paymentBreaker = new CircuitBreaker(3, 60_000)
+const result = await paymentBreaker.call(() => paymentService.charge(amount))
+```
+
 ### Retry with Exponential Backoff
 **When**: Transient failures (network glitch, temporary overload)
 **How**: Retry with increasing delays (1s, 2s, 4s, 8s) + jitter
 **Use in**: API calls, queue processing, database connections
+
+```typescript
+async function withRetry<T>(
+  fn: () => Promise<T>,
+  options: { maxRetries?: number; baseDelayMs?: number; maxDelayMs?: number } = {},
+): Promise<T> {
+  const { maxRetries = 3, baseDelayMs = 1000, maxDelayMs = 30_000 } = options
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await fn()
+    } catch (error) {
+      if (attempt === maxRetries) throw error
+
+      // Exponential backoff with jitter
+      const exponentialDelay = baseDelayMs * Math.pow(2, attempt)
+      const jitter = Math.random() * baseDelayMs
+      const delay = Math.min(exponentialDelay + jitter, maxDelayMs)
+
+      await new Promise(resolve => setTimeout(resolve, delay))
+    }
+  }
+  throw new Error('Unreachable')
+}
+
+// Usage
+const data = await withRetry(() => fetch('https://api.example.com/data'), {
+  maxRetries: 3,
+  baseDelayMs: 1000,
+})
+```
+
+### WebSocket Reconnection
+**When**: Real-time connections that must survive network interruptions
+**How**: Auto-reconnect with backoff, message queue for offline period
+**Use in**: Chat, live dashboards, collaborative editing
+
+```typescript
+class ReconnectingWebSocket {
+  private ws: WebSocket | null = null
+  private reconnectAttempts = 0
+  private maxReconnectAttempts = 10
+  private messageQueue: string[] = []
+
+  constructor(private url: string, private protocols?: string[]) {
+    this.connect()
+  }
+
+  private connect() {
+    this.ws = new WebSocket(this.url, this.protocols)
+
+    this.ws.onopen = () => {
+      this.reconnectAttempts = 0
+      // Flush queued messages
+      while (this.messageQueue.length > 0) {
+        this.ws?.send(this.messageQueue.shift()!)
+      }
+      this.onConnect?.()
+    }
+
+    this.ws.onclose = (event) => {
+      if (!event.wasClean && this.reconnectAttempts < this.maxReconnectAttempts) {
+        const delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts), 30_000)
+        setTimeout(() => {
+          this.reconnectAttempts++
+          this.connect()
+        }, delay)
+      }
+    }
+
+    this.ws.onmessage = (event) => this.onMessage?.(event)
+  }
+
+  send(data: string) {
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(data)
+    } else {
+      this.messageQueue.push(data) // Queue for reconnection
+    }
+  }
+
+  onConnect?: () => void
+  onMessage?: (event: MessageEvent) => void
+}
+```
+
+### File Upload with Progress
+**When**: Users upload files and need feedback
+**How**: Presigned URLs for large files, direct upload for small files, progress tracking
+**Use in**: Profile avatars, document uploads, media management
+
+```typescript
+// Frontend: Upload with progress
+async function uploadFile(
+  file: File,
+  onProgress: (percent: number) => void,
+): Promise<string> {
+  // 1. Get presigned URL from backend
+  const { uploadUrl, fileKey } = await fetch('/api/uploads/presign', {
+    method: 'POST',
+    body: JSON.stringify({ filename: file.name, contentType: file.type, size: file.size }),
+    headers: { 'Content-Type': 'application/json' },
+  }).then(r => r.json())
+
+  // 2. Upload directly to S3 with progress
+  await new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.upload.addEventListener('progress', (e) => {
+      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100))
+    })
+    xhr.addEventListener('load', () => xhr.status < 400 ? resolve() : reject())
+    xhr.addEventListener('error', reject)
+    xhr.open('PUT', uploadUrl)
+    xhr.setRequestHeader('Content-Type', file.type)
+    xhr.send(file)
+  })
+
+  return fileKey
+}
+
+// Backend: Generate presigned URL
+app.post('/api/uploads/presign', authenticate, async (req, res) => {
+  const { filename, contentType, size } = req.body
+  if (size > 10 * 1024 * 1024) throw new ValidationError('File too large (max 10MB)')
+
+  const key = `uploads/${req.user.id}/${crypto.randomUUID()}-${filename}`
+  const command = new PutObjectCommand({ Bucket: BUCKET, Key: key, ContentType: contentType })
+  const uploadUrl = await getSignedUrl(s3, command, { expiresIn: 300 })
+
+  res.json({ uploadUrl, fileKey: key })
+})
+```
 
 ## Selection Heuristic
 

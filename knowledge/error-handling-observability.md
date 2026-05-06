@@ -336,3 +336,148 @@ async def app_error_handler(request: Request, exc: AppError):
         content={"error": {"code": exc.code, "message": exc.message}},
     )
 ```
+
+## Go Error Handling
+
+### Error Types
+```go
+package apperror
+
+import "fmt"
+
+type AppError struct {
+    Code       string `json:"code"`
+    Message    string `json:"message"`
+    StatusCode int    `json:"-"`
+    Err        error  `json:"-"` // wrapped original error
+}
+
+func (e *AppError) Error() string { return e.Message }
+func (e *AppError) Unwrap() error { return e.Err }
+
+func NotFound(resource, id string) *AppError {
+    return &AppError{
+        Code:       "NOT_FOUND",
+        Message:    fmt.Sprintf("%s not found: %s", resource, id),
+        StatusCode: 404,
+    }
+}
+
+func Validation(message string) *AppError {
+    return &AppError{Code: "VALIDATION_ERROR", Message: message, StatusCode: 400}
+}
+
+func Internal(err error) *AppError {
+    return &AppError{
+        Code: "INTERNAL_ERROR", Message: "An unexpected error occurred",
+        StatusCode: 500, Err: err,
+    }
+}
+```
+
+### Error Middleware (Gin)
+```go
+func ErrorHandler() gin.HandlerFunc {
+    return func(c *gin.Context) {
+        c.Next()
+
+        if len(c.Errors) > 0 {
+            err := c.Errors.Last().Err
+            var appErr *apperror.AppError
+            if errors.As(err, &appErr) {
+                c.JSON(appErr.StatusCode, gin.H{
+                    "error": gin.H{"code": appErr.Code, "message": appErr.Message},
+                })
+            } else {
+                log.Error("unexpected error", "error", err, "path", c.Request.URL.Path)
+                c.JSON(500, gin.H{
+                    "error": gin.H{"code": "INTERNAL_ERROR", "message": "An unexpected error occurred"},
+                })
+            }
+        }
+    }
+}
+```
+
+### Structured Logging (slog)
+```go
+import "log/slog"
+
+logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+    Level: slog.LevelInfo,
+}))
+
+logger.Info("user registered",
+    slog.String("userId", user.ID),
+    slog.String("email", user.Email),
+    slog.String("source", "api"),
+)
+
+logger.Error("order creation failed",
+    slog.String("error", err.Error()),
+    slog.String("userId", userID),
+    slog.String("operation", "createOrder"),
+)
+```
+
+## .NET Error Handling
+
+### Error Types
+```csharp
+public abstract class AppException : Exception
+{
+    public string Code { get; }
+    public int StatusCode { get; }
+
+    protected AppException(string code, string message, int statusCode)
+        : base(message) { Code = code; StatusCode = statusCode; }
+}
+
+public class NotFoundException : AppException
+{
+    public NotFoundException(string resource, string id)
+        : base("NOT_FOUND", $"{resource} not found: {id}", 404) { }
+}
+
+public class ValidationException : AppException
+{
+    public IEnumerable<ValidationError> Errors { get; }
+    public ValidationException(IEnumerable<ValidationError> errors)
+        : base("VALIDATION_ERROR", "Validation failed", 400) { Errors = errors; }
+}
+```
+
+### Global Error Handler (Minimal API)
+```csharp
+app.UseExceptionHandler(errorApp =>
+{
+    errorApp.Run(async context =>
+    {
+        var exception = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+        var (statusCode, response) = exception switch
+        {
+            AppException appEx => (appEx.StatusCode, new { error = new { code = appEx.Code, message = appEx.Message } }),
+            _ => (500, new { error = new { code = "INTERNAL_ERROR", message = "An unexpected error occurred" } } as object),
+        };
+
+        if (exception is not AppException)
+            logger.LogError(exception, "Unexpected error at {Path}", context.Request.Path);
+
+        context.Response.StatusCode = statusCode;
+        await context.Response.WriteAsJsonAsync(response);
+    });
+});
+```
+
+### Structured Logging (Serilog)
+```csharp
+Log.Logger = new LoggerConfiguration()
+    .WriteTo.Console(new JsonFormatter())
+    .Enrich.FromLogContext()
+    .Enrich.WithProperty("Application", "MyApp")
+    .Destructure.ByTransforming<AppException>(e => new { e.Code, e.Message })
+    .CreateLogger();
+
+Log.Information("User registered {@User}", new { user.Id, user.Email });
+Log.Error(exception, "Order creation failed for {UserId}", userId);
+```

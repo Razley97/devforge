@@ -159,6 +159,125 @@ Examples:
 - `should hash password when creating user`
 - `should reject request when auth token is expired`
 
+## Multi-Stack Templates
+
+### Python (pytest)
+
+```python
+# tests/test_<module>.py
+import pytest
+from unittest.mock import AsyncMock
+
+@pytest.fixture
+def service():
+    return MyService(db=AsyncMock())
+
+class TestFunctionName:
+    """Group tests by function/behavior."""
+
+    async def test_returns_expected_when_valid_input(self, service):
+        """should return expected result when input is valid"""
+        result = await service.function_name(valid_input)
+        assert result.field == expected_value
+
+    async def test_raises_not_found_when_missing(self, service):
+        """should raise NotFoundError when resource doesn't exist"""
+        service.db.find.return_value = None
+        with pytest.raises(NotFoundError, match="not found"):
+            await service.function_name("nonexistent")
+
+    @pytest.mark.parametrize("invalid_input,expected_error", [
+        ("", "cannot be empty"),
+        (None, "required"),
+        ("x" * 300, "too long"),
+    ])
+    async def test_rejects_invalid_input(self, service, invalid_input, expected_error):
+        """should reject various invalid inputs"""
+        with pytest.raises(ValidationError, match=expected_error):
+            await service.function_name(invalid_input)
+```
+
+### Go (Table-Driven)
+
+```go
+func TestFunctionName(t *testing.T) {
+    tests := []struct {
+        name    string
+        input   InputType
+        want    OutputType
+        wantErr bool
+        errCode string
+    }{
+        {
+            name:  "returns expected when valid input",
+            input: validInput,
+            want:  expectedOutput,
+        },
+        {
+            name:    "returns error when invalid input",
+            input:   invalidInput,
+            wantErr: true,
+            errCode: "VALIDATION_ERROR",
+        },
+    }
+
+    for _, tt := range tests {
+        t.Run(tt.name, func(t *testing.T) {
+            got, err := FunctionName(tt.input)
+            if tt.wantErr {
+                require.Error(t, err)
+                var appErr *AppError
+                require.ErrorAs(t, err, &appErr)
+                assert.Equal(t, tt.errCode, appErr.Code)
+                return
+            }
+            require.NoError(t, err)
+            assert.Equal(t, tt.want, got)
+        })
+    }
+}
+```
+
+### .NET (xUnit)
+
+```csharp
+public class FunctionNameTests
+{
+    private readonly Mock<IRepository> _repo = new();
+    private readonly MyService _service;
+
+    public FunctionNameTests()
+    {
+        _service = new MyService(_repo.Object);
+    }
+
+    [Fact]
+    public async Task ReturnsExpected_WhenValidInput()
+    {
+        _repo.Setup(r => r.GetById("123")).ReturnsAsync(expectedEntity);
+        var result = await _service.FunctionName("123");
+        result.Should().BeEquivalentTo(expectedOutput);
+    }
+
+    [Fact]
+    public async Task ThrowsNotFound_WhenMissing()
+    {
+        _repo.Setup(r => r.GetById("bad")).ReturnsAsync((Entity?)null);
+        var act = () => _service.FunctionName("bad");
+        await act.Should().ThrowAsync<NotFoundException>();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task RejectsInvalidInput(string? input)
+    {
+        var act = () => _service.FunctionName(input!);
+        await act.Should().ThrowAsync<ValidationException>();
+    }
+}
+```
+
 ## Rules
 
 1. ALWAYS analyze code BEFORE writing tests — understand all paths

@@ -42,29 +42,103 @@ Thresholds:
 
 ### 2. Database Query Analysis
 
+**N+1 Detection Pattern** — scan for these code patterns:
+```
+# Loop with query inside (N+1)
+for .* in .*:
+  .*\.(find|get|query|select|fetch)\(
+
+# JavaScript/TypeScript
+for\s*\(.*of.*\)\s*\{[^}]*await\s+\w+\.(find|get|query)
+
+# Python
+for\s+\w+\s+in\s+\w+:.*\n\s+.*\.(get|filter|query|execute)
+
+# Go
+for.*range.*{.*\n.*\.Query\(|\.Find\(
+```
+
+**EXPLAIN ANALYZE** — run on suspicious queries:
+```sql
+EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)
+<suspicious query here>;
+
+-- Red flags to check:
+-- Seq Scan on tables > 10K rows → add index
+-- Nested Loop with actual rows >> estimated → stale statistics
+-- Sort with external disk merge → increase work_mem or add index
+-- Hash Join with large build side → ensure smaller table is build input
+```
+
 Scan code for:
-- N+1 patterns (loop with query inside)
-- Missing pagination on list queries
-- SELECT * usage
-- Missing indexes (cross-reference with schema)
-- Unoptimized joins
+- N+1 patterns (loop with query inside) — use regex patterns above
+- Missing pagination on list queries (endpoint returns all rows)
+- SELECT * usage (`findMany()` without `select:`)
+- Missing indexes (cross-reference WHERE/JOIN columns with schema/migrations)
+- Unoptimized joins (joining large tables without proper indexes)
 
 ### 3. Runtime Performance
 
 Check for:
 - Unnecessary re-renders (React DevTools Profiler)
 - Memory leaks (uncleared listeners, timers, subscriptions)
-- Blocking operations in request handlers
+- Blocking operations in request handlers (sync fs, CPU-heavy computation)
 - Missing caching for repeated operations
 - Missing debounce/throttle on frequent events
+
+```typescript
+// Memory leak detection patterns
+// BAD: Event listener without cleanup
+useEffect(() => {
+  window.addEventListener('resize', handler)
+  // Missing cleanup!
+}, [])
+
+// GOOD: Cleanup on unmount
+useEffect(() => {
+  window.addEventListener('resize', handler)
+  return () => window.removeEventListener('resize', handler)
+}, [])
+
+// BAD: setInterval without clearInterval
+useEffect(() => {
+  setInterval(poll, 5000) // Leaks!
+}, [])
+```
 
 ### 4. Asset Optimization
 
 Check for:
-- Unoptimized images (no next/image, no lazy loading)
-- Missing font optimization (no font-display: swap, no preload)
-- Missing code splitting (large pages not lazy-loaded)
-- Third-party scripts blocking render
+- Unoptimized images (no next/image, no lazy loading, no srcset)
+- Missing font optimization (no font-display: swap, no preload, no subsetting)
+- Missing code splitting (large pages not lazy-loaded, no dynamic imports)
+- Third-party scripts blocking render (no async/defer)
+
+### 5. Lighthouse Audit (Automated)
+
+```bash
+# Run Lighthouse CI in headless mode
+npx lighthouse <url> \
+  --output=json \
+  --output-path=./perf-report.json \
+  --chrome-flags="--headless --no-sandbox" \
+  --only-categories=performance
+
+# Key metrics to extract:
+# - First Contentful Paint (FCP)
+# - Largest Contentful Paint (LCP)
+# - Total Blocking Time (TBT)
+# - Cumulative Layout Shift (CLS)
+# - Speed Index
+```
+
+**Pass/Fail Thresholds**:
+| Metric | Pass | Warn | Fail |
+|--------|------|------|------|
+| Performance Score | >= 90 | 50-89 | < 50 |
+| LCP | < 2.5s | 2.5-4s | > 4s |
+| TBT | < 200ms | 200-600ms | > 600ms |
+| CLS | < 0.1 | 0.1-0.25 | > 0.25 |
 
 ## Output
 
@@ -72,28 +146,33 @@ Check for:
 # Performance Audit Report
 
 ## Bundle
-- Total size: XXX KB gzipped
-- Largest dependencies: [list]
-- Recommendations: [list]
+- Total size: XXX KB gzipped (PASS/WARN/FAIL)
+- Largest dependencies: [list with sizes]
+- Duplicate packages: [list]
+- Tree-shaking issues: [list]
 
 ## Database
-- N+1 patterns found: X
-- Missing pagination: X endpoints
+- N+1 patterns found: X [file:line for each]
+- Missing pagination: X endpoints [file:line for each]
 - Missing indexes: X columns
-- Recommendations: [list]
+- EXPLAIN ANALYZE results: [for flagged queries]
 
 ## Runtime
-- Memory leak risks: X
+- Memory leak risks: X [file:line for each]
 - Missing optimizations: X
-- Recommendations: [list]
+- Blocking operations: X [file:line for each]
 
 ## Assets
 - Unoptimized images: X
 - Font issues: X
-- Recommendations: [list]
+- Missing code splitting: X
+
+## Lighthouse Score
+- Performance: XX/100
+- LCP: X.Xs | TBT: Xms | CLS: X.XX
 
 ## Priority Actions
-1. [Critical] ...
-2. [High] ...
-3. [Medium] ...
+1. [Critical] N+1 query in UserService.getAll() → use eager loading (file:line)
+2. [High] Bundle size 450KB → lazy-load chart library (file:line)
+3. [Medium] Missing debounce on search input (file:line)
 ```

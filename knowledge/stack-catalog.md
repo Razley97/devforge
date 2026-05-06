@@ -2,7 +2,7 @@
 
 Reference guide for supported stacks. Agents use this to adapt their behavior to the project's technology.
 
-## React / Next.js (App Router)
+## React / Next.js 15 (App Router)
 
 ### Structure
 ```
@@ -10,6 +10,9 @@ src/
   app/                    # Routes (file-based routing)
     layout.tsx            # Root layout
     page.tsx              # Home page
+    loading.tsx           # Loading UI (Suspense boundary)
+    error.tsx             # Error boundary
+    not-found.tsx         # 404 page
     (auth)/               # Route group (no URL segment)
       login/page.tsx
     api/                  # API routes
@@ -28,13 +31,16 @@ src/
 ```
 
 ### Conventions
-- Server Components by default, `'use client'` only when needed
-- Server Actions for mutations
+- Server Components by default, `'use client'` only when needed (interactivity, browser APIs)
+- Server Actions for mutations (`'use server'`)
 - `useActionState` for form state management
-- TanStack Query for client-side server state
+- `<Suspense>` boundaries for streaming non-critical data
+- TanStack Query for client-side server state (when RSC isn't sufficient)
 - Zustand for global client state (when needed)
 - Zod for validation (shared between server and client)
 - CSS: Tailwind CSS with `cn()` utility (clsx + tailwind-merge)
+- Parallel routes (`@modal/`) and intercepting routes for advanced layouts
+- `next/image` with automatic optimization, `next/font` for zero-layout-shift fonts
 
 ### Commands
 ```bash
@@ -198,6 +204,84 @@ migrations/               # Database migrations
 - Go modules for dependency management
 - sqlx or pgx for database access
 - golang-migrate for migrations
+
+---
+
+## Astro
+
+### Structure
+```
+src/
+  pages/                  # File-based routing (.astro, .md, .mdx)
+    index.astro           # Home page
+    blog/
+      [slug].astro        # Dynamic route
+  layouts/                # Page layouts
+    BaseLayout.astro
+  components/             # UI components (.astro, .tsx, .vue, .svelte)
+    Header.astro
+    Counter.tsx           # React island (interactive)
+  content/                # Content collections (Markdown/MDX)
+    config.ts             # Collection schemas
+    blog/
+      post-1.md
+  styles/                 # Global styles
+  lib/                    # Utilities
+public/                   # Static assets
+astro.config.mjs
+```
+
+### Conventions
+- **Island Architecture**: Static by default, `client:*` directives for interactivity
+- `client:load` for immediately interactive, `client:visible` for lazy hydration
+- Content Collections with Zod schemas for type-safe Markdown/MDX
+- Supports React, Vue, Svelte, Solid components in the same project
+- Built-in image optimization with `<Image />` component
+- SSG by default, SSR opt-in per route with `export const prerender = false`
+
+### Commands
+```bash
+npm run dev          # Development server
+npm run build        # Static build (dist/)
+npm run preview      # Preview production build
+npx astro add react  # Add framework integration
+```
+
+---
+
+## Remix / React Router v7
+
+### Structure
+```
+app/
+  routes/                 # File-based routing (flat or nested)
+    _index.tsx            # Home page
+    users.tsx             # /users layout
+    users.$id.tsx         # /users/:id
+  components/             # Shared components
+  lib/                    # Utilities, clients
+  models/                 # Data models / services
+  root.tsx                # Root layout
+  entry.client.tsx        # Client entry
+  entry.server.tsx        # Server entry
+public/                   # Static assets
+```
+
+### Conventions
+- **Loader/Action pattern**: `loader()` for GET data, `action()` for mutations
+- Progressive enhancement: forms work without JS
+- `useLoaderData()` for type-safe data access
+- `useFetcher()` for non-navigation mutations
+- Nested routing with `<Outlet />` for layout composition
+- Error boundaries per route with `ErrorBoundary` export
+
+### Commands
+```bash
+npm run dev          # Development server
+npm run build        # Production build
+npm run start        # Start production server
+npm run typecheck    # TypeScript check
+```
 
 ---
 

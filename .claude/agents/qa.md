@@ -467,6 +467,182 @@ export const handlers = [
 ];
 ```
 
+## Multi-Stack Test Examples
+
+### Python — pytest
+
+```python
+# tests/test_user_service.py
+import pytest
+from unittest.mock import AsyncMock, patch
+from app.services.user_service import UserService
+from app.models.user import User
+
+@pytest.fixture
+def user_service():
+    return UserService(db=AsyncMock())
+
+@pytest.fixture
+def sample_user():
+    return User(id="usr_123", name="Jane Doe", email="jane@test.com")
+
+class TestGetUser:
+    async def test_returns_user_when_exists(self, user_service, sample_user):
+        user_service.db.get_user.return_value = sample_user
+        result = await user_service.get_user("usr_123")
+        assert result.name == "Jane Doe"
+        assert result.email == "jane@test.com"
+
+    async def test_raises_not_found_when_missing(self, user_service):
+        user_service.db.get_user.return_value = None
+        with pytest.raises(NotFoundError, match="User not found"):
+            await user_service.get_user("nonexistent")
+
+    @pytest.mark.parametrize("invalid_id", ["", None, "x" * 300])
+    async def test_rejects_invalid_ids(self, user_service, invalid_id):
+        with pytest.raises(ValidationError):
+            await user_service.get_user(invalid_id)
+
+class TestCreateUser:
+    async def test_creates_user_with_valid_data(self, user_service):
+        user_service.db.create_user.return_value = User(
+            id="usr_new", name="New User", email="new@test.com"
+        )
+        result = await user_service.create_user(
+            name="New User", email="new@test.com"
+        )
+        assert result.id == "usr_new"
+        user_service.db.create_user.assert_called_once()
+
+    async def test_rejects_duplicate_email(self, user_service):
+        from sqlalchemy.exc import IntegrityError
+        user_service.db.create_user.side_effect = IntegrityError(None, None, None)
+        with pytest.raises(ConflictError, match="already exists"):
+            await user_service.create_user(name="Dupe", email="existing@test.com")
+```
+
+```python
+# tests/test_api_users.py — FastAPI integration test
+import pytest
+from httpx import AsyncClient
+from app.main import app
+
+@pytest.fixture
+async def client():
+    async with AsyncClient(app=app, base_url="http://test") as ac:
+        yield ac
+
+class TestUsersAPI:
+    async def test_create_user_returns_201(self, client):
+        response = await client.post("/api/v1/users", json={
+            "name": "Jane Doe", "email": "jane@test.com"
+        })
+        assert response.status_code == 201
+        assert response.json()["data"]["name"] == "Jane Doe"
+
+    async def test_create_user_validates_email(self, client):
+        response = await client.post("/api/v1/users", json={
+            "name": "Jane", "email": "not-an-email"
+        })
+        assert response.status_code == 422
+```
+
+### Go — Table-Driven Tests
+
+```go
+// internal/service/user_service_test.go
+package service_test
+
+import (
+    "context"
+    "testing"
+    "github.com/stretchr/testify/assert"
+    "github.com/stretchr/testify/require"
+)
+
+func TestGetUser(t *testing.T) {
+    tests := []struct {
+        name      string
+        userID    string
+        mockUser  *User
+        mockErr   error
+        wantErr   bool
+        errCode   string
+    }{
+        {
+            name:     "returns user when exists",
+            userID:   "usr_123",
+            mockUser: &User{ID: "usr_123", Name: "Jane", Email: "jane@test.com"},
+            wantErr:  false,
+        },
+        {
+            name:    "returns not found for missing user",
+            userID:  "nonexistent",
+            mockErr: ErrNotFound,
+            wantErr: true,
+            errCode: "NOT_FOUND",
+        },
+        {
+            name:    "returns validation error for empty ID",
+            userID:  "",
+            wantErr: true,
+            errCode: "VALIDATION_ERROR",
+        },
+    }
+
+    for _, tt := range tests {
+        t.Run(tt.name, func(t *testing.T) {
+            repo := &MockUserRepo{
+                GetByIDFn: func(ctx context.Context, id string) (*User, error) {
+                    if tt.mockErr != nil {
+                        return nil, tt.mockErr
+                    }
+                    return tt.mockUser, nil
+                },
+            }
+            svc := NewUserService(repo)
+
+            user, err := svc.GetUser(context.Background(), tt.userID)
+            if tt.wantErr {
+                require.Error(t, err)
+                var appErr *AppError
+                require.ErrorAs(t, err, &appErr)
+                assert.Equal(t, tt.errCode, appErr.Code)
+            } else {
+                require.NoError(t, err)
+                assert.Equal(t, tt.mockUser.Name, user.Name)
+            }
+        })
+    }
+}
+
+func TestCreateUser(t *testing.T) {
+    tests := []struct {
+        name    string
+        input   CreateUserInput
+        wantErr bool
+    }{
+        {name: "valid input", input: CreateUserInput{Name: "Jane", Email: "jane@test.com"}},
+        {name: "empty name", input: CreateUserInput{Name: "", Email: "jane@test.com"}, wantErr: true},
+        {name: "invalid email", input: CreateUserInput{Name: "Jane", Email: "bad"}, wantErr: true},
+    }
+
+    for _, tt := range tests {
+        t.Run(tt.name, func(t *testing.T) {
+            repo := &MockUserRepo{CreateFn: func(ctx context.Context, u *User) error { return nil }}
+            svc := NewUserService(repo)
+
+            _, err := svc.CreateUser(context.Background(), tt.input)
+            if tt.wantErr {
+                require.Error(t, err)
+            } else {
+                require.NoError(t, err)
+            }
+        })
+    }
+}
+```
+
 ## Hard Rules
 
 1. NEVER write tests that test implementation details — test behavior and outputs

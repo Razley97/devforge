@@ -398,6 +398,182 @@ queue.process('send-email', async (job) => {
 });
 ```
 
+## GraphQL Patterns
+
+When the project uses GraphQL (Apollo Server, Mercurius, Strawberry):
+
+```typescript
+// Schema-first with type safety (code-gen from schema)
+// schema.graphql
+type Query {
+  user(id: ID!): User
+  users(page: Int = 1, limit: Int = 20): UserConnection!
+}
+
+type Mutation {
+  createUser(input: CreateUserInput!): User!
+  updateUser(id: ID!, input: UpdateUserInput!): User!
+}
+
+type User {
+  id: ID!
+  name: String!
+  email: String!
+  posts(first: Int = 10): [Post!]!  # Use DataLoader to avoid N+1
+}
+
+// Resolver with DataLoader
+const resolvers = {
+  User: {
+    posts: (parent, args, { loaders }) =>
+      loaders.postsByUser.load(parent.id),
+  },
+  Query: {
+    users: async (_, { page, limit }, { db }) => {
+      const [items, total] = await Promise.all([
+        db.user.findMany({ skip: (page - 1) * limit, take: limit }),
+        db.user.count(),
+      ])
+      return { items, total, page, limit }
+    },
+  },
+}
+
+// DataLoader setup (batches N+1 into single query)
+function createLoaders(db: Database) {
+  return {
+    postsByUser: new DataLoader(async (userIds: string[]) => {
+      const posts = await db.post.findMany({
+        where: { userId: { in: userIds } },
+      })
+      return userIds.map(id => posts.filter(p => p.userId === id))
+    }),
+  }
+}
+```
+
+### GraphQL Security Rules
+
+1. ALWAYS enable query depth limiting (max 5-7 levels)
+2. ALWAYS enable query complexity analysis (reject expensive queries)
+3. NEVER expose introspection in production
+4. ALWAYS use DataLoader for nested resolvers (prevent N+1)
+5. ALWAYS validate input types with custom scalars (Email, URL, DateTime)
+
+## Caching Strategy (Redis)
+
+```typescript
+import Redis from 'ioredis'
+
+const redis = new Redis(process.env.REDIS_URL)
+
+// Cache-aside pattern
+async function getCachedOrFetch<T>(
+  key: string,
+  fetchFn: () => Promise<T>,
+  ttlSeconds: number = 300,
+): Promise<T> {
+  const cached = await redis.get(key)
+  if (cached) return JSON.parse(cached)
+
+  const data = await fetchFn()
+  await redis.set(key, JSON.stringify(data), 'EX', ttlSeconds)
+  return data
+}
+
+// Usage
+const user = await getCachedOrFetch(
+  `user:${id}`,
+  () => db.user.findUnique({ where: { id } }),
+  300,  // 5 min
+)
+
+// Cache invalidation on mutation
+async function updateUser(id: string, data: UpdateInput) {
+  const user = await db.user.update({ where: { id }, data })
+  await redis.del(`user:${id}`)  // Invalidate
+  return user
+}
+
+// Cache warm-up for frequently accessed data
+async function warmCache() {
+  const popularProducts = await db.product.findMany({
+    where: { featured: true },
+    take: 50,
+  })
+  const pipeline = redis.pipeline()
+  for (const p of popularProducts) {
+    pipeline.set(`product:${p.id}`, JSON.stringify(p), 'EX', 3600)
+  }
+  await pipeline.exec()
+}
+```
+
+## Webhook Patterns
+
+```typescript
+// Receiving webhooks with signature verification
+app.post('/webhooks/:provider', express.raw({ type: '*/*' }), async (req, res) => {
+  const provider = req.params.provider
+  const signature = req.headers['x-webhook-signature'] as string
+  const timestamp = req.headers['x-webhook-timestamp'] as string
+
+  // 1. Verify signature
+  if (!verifySignature(req.body, signature, timestamp, WEBHOOK_SECRETS[provider])) {
+    return res.status(401).json({ error: 'Invalid signature' })
+  }
+
+  // 2. Prevent replay attacks (reject if > 5 min old)
+  if (Math.abs(Date.now() - parseInt(timestamp)) > 300_000) {
+    return res.status(401).json({ error: 'Webhook too old' })
+  }
+
+  // 3. Idempotency: check if already processed
+  const eventId = req.headers['x-webhook-id'] as string
+  const processed = await redis.get(`webhook:${eventId}`)
+  if (processed) return res.status(200).json({ status: 'already_processed' })
+
+  // 4. Process asynchronously (respond fast, process in background)
+  await queue.add('process-webhook', {
+    provider,
+    eventId,
+    payload: JSON.parse(req.body.toString()),
+  })
+
+  await redis.set(`webhook:${eventId}`, '1', 'EX', 86400)  // 24h dedup
+  res.status(200).json({ status: 'accepted' })
+})
+
+// Sending webhooks with retry
+async function sendWebhook(url: string, event: string, data: unknown) {
+  const timestamp = Date.now().toString()
+  const body = JSON.stringify({ event, data, timestamp })
+  const signature = crypto
+    .createHmac('sha256', WEBHOOK_SECRET)
+    .update(`${timestamp}.${body}`)
+    .digest('hex')
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Webhook-Signature': `sha256=${signature}`,
+      'X-Webhook-Timestamp': timestamp,
+      'X-Webhook-ID': crypto.randomUUID(),
+    },
+    body,
+    signal: AbortSignal.timeout(10_000),
+  })
+
+  if (!response.ok) {
+    await queue.add('webhook-retry', { url, event, data, attempt: 1 }, {
+      attempts: 5,
+      backoff: { type: 'exponential', delay: 5000 },
+    })
+  }
+}
+```
+
 ## Hard Rules
 
 1. NEVER trust client input — validate everything with schemas at the controller layer

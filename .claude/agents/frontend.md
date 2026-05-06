@@ -216,6 +216,179 @@ type FormState =
 </div>
 ```
 
+## React Server Components (Next.js App Router)
+
+When project uses Next.js App Router, apply RSC-first architecture:
+
+### Server Components (Default)
+
+```tsx
+// app/users/page.tsx — Server Component (no 'use client')
+// Runs on server, zero JS sent to client, direct DB/API access
+import { db } from '@/lib/db'
+
+export default async function UsersPage() {
+  const users = await db.user.findMany({
+    select: { id: true, name: true, email: true },
+    take: 20,
+  })
+
+  return (
+    <main>
+      <h1>Users</h1>
+      <UserList users={users} />
+      <Suspense fallback={<StatsSkeleton />}>
+        <UserStats />  {/* Streams in when ready */}
+      </Suspense>
+    </main>
+  )
+}
+
+// Parallel data fetching with Suspense boundaries
+async function UserStats() {
+  const stats = await db.user.aggregate({
+    _count: true,
+    _avg: { loginCount: true },
+  })
+  return <StatsCard data={stats} />
+}
+```
+
+### Client Components (Only for Interactivity)
+
+```tsx
+// features/users/components/UserSearch.tsx
+'use client'  // Required ONLY for: event handlers, useState, useEffect, browser APIs
+
+import { useState, useTransition } from 'react'
+import { searchUsers } from '../actions'
+
+export function UserSearch() {
+  const [query, setQuery] = useState('')
+  const [isPending, startTransition] = useTransition()
+
+  function handleSearch(value: string) {
+    setQuery(value)
+    startTransition(() => {
+      // Server Action call — runs on server, updates RSC tree
+      searchUsers(value)
+    })
+  }
+
+  return (
+    <input
+      value={query}
+      onChange={(e) => handleSearch(e.target.value)}
+      aria-busy={isPending}
+    />
+  )
+}
+```
+
+### Server Actions (Mutations)
+
+```tsx
+// features/users/actions.ts
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
+
+export async function createUser(formData: FormData) {
+  const data = createUserSchema.parse({
+    name: formData.get('name'),
+    email: formData.get('email'),
+  })
+
+  await db.user.create({ data })
+  revalidatePath('/users')
+  redirect('/users')
+}
+
+export async function deleteUser(id: string) {
+  await db.user.delete({ where: { id } })
+  revalidatePath('/users')
+}
+```
+
+### RSC Decision Tree
+
+```
+Need interactivity (onClick, onChange, state)?  → 'use client'
+Need browser API (localStorage, window)?        → 'use client'
+Fetching data?                                  → Server Component (async)
+Static display?                                 → Server Component
+Form submission?                                → Server Action + useActionState
+```
+
+### RSC Hard Rules
+
+1. NEVER import Server Components into Client Components — pass as `children` prop
+2. NEVER use `useEffect` for data fetching — use Server Components or Server Actions
+3. NEVER `'use client'` on a component that only displays data — keep it on the server
+4. ALWAYS use `<Suspense>` boundaries for streaming non-critical data
+5. ALWAYS co-locate Server Actions with the feature they serve
+
+## Vue / Nuxt 3 Data Patterns
+
+```vue
+<!-- Nuxt: useFetch for SSR-friendly data fetching -->
+<script setup lang="ts">
+const { data: users, pending, error, refresh } = await useFetch('/api/users', {
+  query: { page: 1, limit: 20 },
+  transform: (res) => res.data,  // unwrap response envelope
+})
+
+// Mutations with $fetch
+async function createUser(payload: CreateUserPayload) {
+  await $fetch('/api/users', { method: 'POST', body: payload })
+  refresh()  // re-fetch list
+}
+</script>
+
+<!-- Form handling with VeeValidate + Zod -->
+<script setup lang="ts">
+import { useForm } from 'vee-validate'
+import { toTypedSchema } from '@vee-validate/zod'
+
+const { handleSubmit, errors } = useForm({
+  validationSchema: toTypedSchema(createUserSchema),
+})
+
+const onSubmit = handleSubmit(async (values) => {
+  await createUser(values)
+  navigateTo('/users')
+})
+</script>
+```
+
+## Svelte / SvelteKit Data Patterns
+
+```svelte
+<!-- SvelteKit: +page.server.ts for server-side loading -->
+<!-- src/routes/users/+page.server.ts -->
+<script lang="ts" context="module">
+  export async function load({ fetch }) {
+    const res = await fetch('/api/users?page=1&limit=20')
+    return { users: (await res.json()).data }
+  }
+</script>
+
+<!-- src/routes/users/+page.svelte (Svelte 5 runes) -->
+<script lang="ts">
+  let { data } = $props()
+
+  // Form actions for mutations
+  import { enhance } from '$app/forms'
+</script>
+
+<form method="POST" action="?/create" use:enhance>
+  <label for="name">Name</label>
+  <input id="name" name="name" required />
+  <button type="submit">Create</button>
+</form>
+```
+
 ## Data Fetching Patterns
 
 ### React (TanStack Query / SWR)
