@@ -35,7 +35,7 @@ Not all layers apply to all changes. Activate based on change type:
 | Refactoring    |   | X | X | X |   | Behavior must be preserved |
 | Performance    |   |   |   |   | X | Only efficiency matters |
 | Security fix   | X |   | X |   |   | Must work + be resilient |
-| UI component   | X | X |   |   | X | Functionality + org + efficiency |
+| UI component   | X | X | X |   | X | Functionality + org + resilience (a11y) + efficiency |
 | Dependencies   |   |   | X | X |   | Resilience (vuln) + growth (compat) |
 | Documentation  |   | X |   |   |   | Only organization (accuracy) |
 
@@ -154,8 +154,23 @@ For each active layer, check every item. Score as:
 - [ ] Timeouts on external calls (HTTP, DB)
 - [ ] Resource cleanup (event listeners, subscriptions, connections)
 
-**FAIL conditions**: Missing input validation on user data, hardcoded secrets, SQL injection, XSS
-**WARN conditions**: Generic error messages, missing timeout configuration, excessive optional chaining
+#### Accessibility (UI changes only)
+- [ ] Interactive elements are keyboard accessible (Tab, Enter, Space, Escape)
+- [ ] Images have alt text (descriptive for informative, empty for decorative)
+- [ ] Form inputs have associated labels (for/id or wrapping label)
+- [ ] Color contrast meets WCAG AA (4.5:1 normal text, 3:1 large text)
+- [ ] Dynamic content uses aria-live regions for screen reader announcements
+- [ ] Focus management: modals trap focus, dialogs return focus on close
+- [ ] Touch targets >= 44x44px
+
+#### Observability
+- [ ] Error paths emit structured log entries (not just console.log)
+- [ ] Business-critical operations have info-level logging
+- [ ] Correlation ID (request ID) propagated in service calls
+- [ ] No PII or secrets in log output
+
+**FAIL conditions**: Missing input validation on user data, hardcoded secrets, SQL injection, XSS, missing keyboard accessibility on interactive elements
+**WARN conditions**: Generic error messages, missing timeout configuration, missing alt text, missing aria-live on dynamic content, missing structured logging
 ```
 
 ### G — Growth-ready

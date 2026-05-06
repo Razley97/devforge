@@ -43,6 +43,7 @@
     ],
     "deny": [
       "Bash(rm -rf *)",
+      "Bash(rm -r *)",
       "Bash(git push --force*)",
       "Bash(git reset --hard*)",
       "Bash(curl *)",

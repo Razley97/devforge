@@ -189,6 +189,21 @@ status: completed | blocked
 **Persisted in**: devforge/memory/decisions/ADR-005-<slug>.md
 ```
 
+## Session Management Integration
+
+Before starting any workflow, check for active sessions:
+
+```
+1. Check .devforge/registry.md for active workflows
+2. If resuming: load session from .devforge/sessions/<session-id>.md
+3. If new: create session entry in registry with status: active
+4. During execution: update session phase after each agent completes
+5. On completion: update registry status to completed, persist artifacts to memory/
+6. On interruption: session state preserved for resume in next session
+```
+
+This enables workflow continuity across Claude Code sessions. If a `/feature` was interrupted during Phase 3 (implementation), the conductor can resume from that phase instead of restarting.
+
 ## Hard Rules
 
 1. NEVER implement code yourself — always delegate to specialized agents
@@ -199,3 +214,4 @@ status: completed | blocked
 6. Feature Spec is the single source of truth — agents must not deviate from it
 7. If an agent reports a blocker, escalate to user immediately — never assume
 8. Parallel execution only when agents are truly independent
+9. ALWAYS check for active sessions in .devforge/registry.md before starting new workflows

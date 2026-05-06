@@ -197,16 +197,31 @@ echo -e "    ${GREEN}OK${NC} Comando 'devforge' creado en ~/bin/"
 echo -e "  [3/3] Verificando PATH..."
 
 PATH_LINE='export PATH="$HOME/bin:$PATH"'
-PROFILE_FILE=""
 
-# Detect which profile to use
-if [ -f "$HOME/.bashrc" ]; then
-  PROFILE_FILE="$HOME/.bashrc"
-elif [ -f "$HOME/.bash_profile" ]; then
-  PROFILE_FILE="$HOME/.bash_profile"
-else
-  PROFILE_FILE="$HOME/.bashrc"
-fi
+# Detect current shell and appropriate profile
+detect_shell_profile() {
+  local current_shell="${SHELL:-/bin/bash}"
+  local shell_name=$(basename "$current_shell")
+
+  case "$shell_name" in
+    zsh)
+      if [ -f "$HOME/.zshrc" ]; then echo "$HOME/.zshrc"
+      else echo "$HOME/.zprofile"; fi
+      ;;
+    fish)
+      echo "$HOME/.config/fish/config.fish"
+      ;;
+    bash|*)
+      if [ -f "$HOME/.bashrc" ]; then echo "$HOME/.bashrc"
+      elif [ -f "$HOME/.bash_profile" ]; then echo "$HOME/.bash_profile"
+      elif [ -f "$HOME/.profile" ]; then echo "$HOME/.profile"
+      else echo "$HOME/.bashrc"; fi
+      ;;
+  esac
+}
+
+PROFILE_FILE=$(detect_shell_profile)
+SHELL_NAME=$(basename "${SHELL:-/bin/bash}")
 
 if echo "$PATH" | grep -q "$HOME/bin"; then
   echo -e "    ${GREEN}OK${NC} ~/bin ya esta en PATH"
@@ -214,10 +229,24 @@ else
   if [ -f "$PROFILE_FILE" ] && grep -qF 'HOME/bin' "$PROFILE_FILE" 2>/dev/null; then
     echo -e "    ${GREEN}OK${NC} PATH ya configurado en $PROFILE_FILE (recarga con: source $PROFILE_FILE)"
   else
-    echo "$PATH_LINE" >> "$PROFILE_FILE"
+    # Write shell-appropriate PATH config
+    mkdir -p "$(dirname "$PROFILE_FILE")"
+    if [ "$SHELL_NAME" = "fish" ]; then
+      echo 'set -gx PATH $HOME/bin $PATH' >> "$PROFILE_FILE"
+    else
+      echo "$PATH_LINE" >> "$PROFILE_FILE"
+    fi
     echo -e "    ${GREEN}OK${NC} PATH agregado a $PROFILE_FILE"
     echo -e "    ${YELLOW}Ejecuta: source $PROFILE_FILE  (o abre nueva terminal)${NC}"
   fi
+fi
+
+# PowerShell hint for Windows users
+if [[ "$OS" == "Windows_NT" ]] || [[ "$(uname -s)" == MINGW* ]] || [[ "$(uname -s)" == MSYS* ]]; then
+  echo ""
+  echo -e "    ${YELLOW}Windows detectado. Para PowerShell, agrega manualmente:${NC}"
+  echo "    \$env:Path = \"\$HOME\\bin;\" + \$env:Path"
+  echo "    O agrega $HOME/bin al PATH del sistema via Configuracion > Variables de Entorno"
 fi
 
 # --- Done ---
@@ -228,6 +257,7 @@ echo -e "${GREEN}============================================================${N
 echo ""
 echo "  Framework en:  ~/.devforge-framework/"
 echo "  Comando en:    ~/bin/devforge"
+echo "  Shell:         $SHELL_NAME (profile: $PROFILE_FILE)"
 echo ""
 echo -e "  ${BLUE}Uso:${NC}"
 echo "    cd /ruta/a/mi-proyecto"
@@ -237,6 +267,6 @@ echo "    devforge status     # ver estado"
 echo "    devforge remove     # desinstalar del proyecto"
 echo ""
 echo -e "  ${YELLOW}Si 'devforge' no se reconoce, ejecuta:${NC}"
-echo "    source ~/.bashrc"
+echo "    source $PROFILE_FILE"
 echo "    (o abre una nueva terminal)"
 echo ""

@@ -2,7 +2,7 @@
 name: architect
 description: System design, architectural decisions, patterns, and technical strategy
 model: opus
-tools: [Read, Glob, Grep, WebSearch, WebFetch, AskUserQuestion]
+tools: [Read, Write, Glob, Grep, WebSearch, WebFetch, AskUserQuestion]
 color: blue
 ---
 

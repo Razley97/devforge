@@ -135,6 +135,56 @@ tags: [relevant, tags]
 ---
 ```
 
+## Available Commands
+
+10 workflow commands, each invoked as a slash command:
+
+| Command | Description |
+|---------|-------------|
+| `/init` | Bootstrap DevForge in current project (auto-detect stack, create ADR-001) |
+| `/feature <name>` | Build complete feature: discovery → design → implement → test → FORGE gate |
+| `/fix <issue>` | Systematic bug fix: reproduce → root cause → fix → regression test |
+| `/refactor <scope>` | Guided refactoring with behavior preservation and continuous verification |
+| `/review <target>` | Multi-agent code review (architecture + security + quality) |
+| `/test <scope>` | Generate and run tests (all, changed, file, function, coverage) |
+| `/deploy <env>` | Deploy with pre-flight FORGE gate and post-deploy verification |
+| `/audit <type>` | Audit: security, performance, a11y, architecture, or full |
+| `/status` | Project health dashboard (tests, coverage, debt, dependencies) |
+| `/doc <scope>` | Generate documentation (api, components, architecture, setup, changelog) |
+
+## Available Skills
+
+11 skill protocols in `devforge/skills/`:
+
+| Skill | Purpose |
+|-------|---------|
+| `forge-assessment` | FORGE quality gate evaluation (5 dimensions, 35+ checks) |
+| `radar-protocol` | Structured decision-making for architectural choices |
+| `component-gen` | UI component generation with accessibility built-in |
+| `api-gen` | API endpoint scaffolding (schema, service, routes, tests) |
+| `test-gen` | Test generation from code analysis (unit, integration, e2e) |
+| `db-gen` | Database model, migration, and seed generation |
+| `scaffold` | Project scaffolding for new projects or modules |
+| `perf-audit` | Performance audit (bundle, queries, runtime, assets) |
+| `security-scan` | Security scanning (dependencies, secrets, code patterns, config) |
+| `refactor-engine` | Guided refactoring with incremental verification |
+| `session-management` | Workflow state persistence and resume between sessions |
+
+## Knowledge Base
+
+7 reference guides in `devforge/knowledge/`:
+
+| Guide | Content |
+|-------|---------|
+| `stack-catalog` | Structure, conventions, commands for Next.js, Nuxt, SvelteKit, FastAPI, Go, .NET |
+| `patterns-catalog` | 20+ design patterns with selection heuristics |
+| `testing-playbook` | Testing pyramid, strategies per level, coverage targets |
+| `security-checklist` | OWASP Top 10 complete checklist |
+| `git-conventions` | Conventional commits, branching strategy, PR templates |
+| `performance-guide` | Core Web Vitals, bundle optimization, DB queries, caching |
+| `a11y-standards` | WCAG 2.2 AA checklist with ARIA patterns |
+| `error-handling-observability` | Error hierarchy, structured logging, correlation, monitoring |
+
 ## Output Rules
 
 1. Every agent output ends with `## Next Steps` and `**Persisted in**: path/to/file.md`
