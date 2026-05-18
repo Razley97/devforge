@@ -1,0 +1,29 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'echo \"[DevForge] v1.0.0 activo.\"; echo \"\"; STACK=\"\"; if [ -f \"package.json\" ]; then STACK=\"Node.js\"; if grep -q \"next\" package.json 2>/dev/null; then STACK=\"Next.js\"; elif grep -q \"react\" package.json 2>/dev/null; then STACK=\"React\"; elif grep -q \"vue\" package.json 2>/dev/null; then STACK=\"Vue\"; fi; elif [ -f \"pyproject.toml\" ] || [ -f \"requirements.txt\" ]; then STACK=\"Python\"; elif [ -f \"go.mod\" ]; then STACK=\"Go\"; elif ls *.csproj 2>/dev/null | head -1 > /dev/null; then STACK=\".NET\"; elif [ -f \"Cargo.toml\" ]; then STACK=\"Rust\"; fi; if [ -n \"$STACK\" ]; then echo \"Stack detectado: $STACK\"; else echo \"Stack: no detectado (usa /init para configurar)\"; fi; echo \"\"; echo \"Agentes: architect, backend, frontend, fullstack, qa, devops, security, conductor\"; echo \"Commands: /feature /fix /refactor /review /test /audit /deploy /doc /init /status /health /quickstart\"'",
+            "async": false
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [],
+    "UserPromptSubmit": [
+      {
+        "matcher": "/feature|/fix|/refactor|/review|/test|/audit|/deploy|/doc|/init|/status|/health|/quickstart",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd); DEVFORGE=\"$ROOT/.devforge\"; if [ -d \"$DEVFORGE\" ]; then echo \"[DevForge] Proyecto inicializado\"; if [ -f \"$DEVFORGE/stack.md\" ]; then echo \"Stack: $(head -1 $DEVFORGE/stack.md)\"; fi; SESSIONS=$(ls $DEVFORGE/sessions/ 2>/dev/null | wc -l); echo \"Sesiones previas: $SESSIONS\"; else echo \"[DevForge] Proyecto no inicializado. Usa /init primero si es nuevo.\"; fi'"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": []
+  }
+}

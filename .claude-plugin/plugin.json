@@ -1,0 +1,11 @@
+{
+  "name": "devforge-framework",
+  "version": "1.0.0",
+  "description": "Multi-Agent Web Development System: scaffold, API gen, component gen, DB gen, security scan, perf audit, refactoring engine y test gen",
+  "author": {
+    "name": "SII Group Chile",
+    "email": "jramirez@siigroup.cl"
+  },
+  "license": "PROPRIETARY",
+  "keywords": ["devforge", "scaffold", "web-development", "multi-agent", "quality", "security"]
+}

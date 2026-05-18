@@ -1,0 +1,20 @@
+{
+  "name": "devforge-local",
+  "description": "Local marketplace for DevForge Framework plugin",
+  "owner": {
+    "name": "SII Group Chile",
+    "email": "jramirez@siigroup.cl"
+  },
+  "plugins": [
+    {
+      "name": "devforge-framework",
+      "description": "Multi-Agent Web Development System: scaffold, API gen, component gen, DB gen, security scan, perf audit, refactoring engine y test gen",
+      "version": "1.0.0",
+      "source": "./",
+      "author": {
+        "name": "SII Group Chile",
+        "email": "jramirez@siigroup.cl"
+      }
+    }
+  ]
+}
